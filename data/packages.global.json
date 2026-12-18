@@ -1,0 +1,14 @@
+[
+  { "uc": 30, "bonus": 0, "priceEGP": 23.99 },
+  { "uc": 60, "bonus": 0, "priceEGP": 47.99, "popular": true },
+  { "uc": 300, "bonus": 25, "priceEGP": 239.99, "popular": true },
+  { "uc": 600, "bonus": 60, "priceEGP": 479.99 },
+  { "uc": 1500, "bonus": 300, "priceEGP": 1199.99 },
+  { "uc": 3000, "bonus": 850, "priceEGP": 2399.99 },
+  { "uc": 6000, "bonus": 2100, "priceEGP": 4799.99 },
+  { "uc": 12000, "bonus": 4200, "priceEGP": 9599.99 },
+  { "uc": 18000, "bonus": 6300, "priceEGP": 14399.99 },
+  { "uc": 24000, "bonus": 8400, "priceEGP": 19199.99 },
+  { "uc": 30000, "bonus": 10500, "priceEGP": 23999.99 },
+  { "uc": 36000, "bonus": 12600, "priceEGP": 28799.99 }
+]

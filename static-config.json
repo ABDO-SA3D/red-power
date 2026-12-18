@@ -1,0 +1,20 @@
+{
+  "whatsappNumber": "201002349665",
+  "whatsappDisplayNumber": "01002349665",
+  "paymentNumbers": {
+    "vodafone": "01002349665",
+    "orange": "01002349665",
+    "etisalat": "01002349665",
+    "wallets": "01002349665",
+    "fawry": "01002349665",
+    "instapay": "01002349665"
+  },
+  "paymentMethods": [
+    { "key": "vodafone", "feeEGP": 5 },
+    { "key": "orange", "feeEGP": 5 },
+    { "key": "etisalat", "feeEGP": 5 },
+    { "key": "wallets", "feeEGP": 5 },
+    { "key": "fawry", "feeEGP": 5 },
+    { "key": "instapay", "feeEGP": 0 }
+  ]
+}
