@@ -1,6 +1,10 @@
 (() => {
   const supported = ["ar", "en"];
-  const state = { locale: localStorage.getItem("rp-locale") || "ar" };
+  const savedLocale = localStorage.getItem("rp-locale");
+  const state = {
+    locale: savedLocale === "en" ? "en" : "ar",
+    theme: localStorage.getItem("rp-theme") === "light" ? "light" : "dark",
+  };
   const numberFormat = (value, locale) => new Intl.NumberFormat(locale === "ar" ? "ar-EG" : "en-US").format(value);
 
   async function start() {
@@ -29,12 +33,15 @@
       playerId: typeof savedWizard.playerId === "string" ? savedWizard.playerId : "",
       uc: Number.isInteger(savedWizard.uc) ? savedWizard.uc : 0,
       payment: typeof savedWizard.payment === "string" ? savedWizard.payment : "vodafone",
+      edition: savedWizard.edition === "pc" || savedWizard.edition === "mobile" ? savedWizard.edition : "",
       selectedPackage: null,
     };
+    wizard.selectedPackage = catalog.find((item) => item.uc === wizard.uc) || null;
     const playerField = document.getElementById("playerId");
+    const editionStep = document.getElementById("editionStep");
+    const playerStep = document.getElementById("playerStep");
     const packageStep = document.getElementById("packageStep");
     const paymentStep = document.getElementById("paymentStep");
-    const paymentDetails = document.getElementById("paymentDetails");
     const lookupResult = document.getElementById("lookupResult");
     playerField.value = wizard.playerId;
 
@@ -43,15 +50,34 @@
         playerId: wizard.playerId,
         uc: wizard.uc,
         payment: wizard.payment,
+        edition: wizard.edition,
       }));
     }
 
-    function openWizard() {
+    function selectEdition(edition) {
+      if (wizard.edition !== edition) {
+        wizard.edition = edition;
+        wizard.playerId = "";
+        wizard.uc = 0;
+        wizard.selectedPackage = null;
+        document.getElementById("staticOrderForm").reset();
+        playerField.value = "";
+        lookupResult.textContent = "";
+        lookupResult.classList.remove("warning");
+        document.getElementById("formError").textContent = "";
+      }
+      persistWizard();
+      renderWizard();
+    }
+
+    function openWizard(edition = "") {
+      if (edition) selectEdition(edition);
       const section = document.getElementById("topup");
       section.hidden = false;
+      persistWizard();
       renderWizard();
       section.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-      playerField.focus({ preventScroll: true });
+      if (wizard.edition) playerField.focus({ preventScroll: true });
     }
 
     function renderPackages() {
@@ -80,11 +106,11 @@
         bonus.className = "package-bonus";
         bonus.textContent = item.bonus > 0
           ? t("wizard.bonus").replace("{amount}", numberFormat(item.bonus, state.locale))
-          : t("wizard.tier");
+          : "";
         const percentage = document.createElement("small");
         percentage.className = "package-percent";
         percentage.textContent = item.bonus > 0
-          ? `${t("wizard.bonusPercent")} ${Math.round(item.bonus / item.uc * 100)}%`
+          ? `${Math.round(item.bonus / item.uc * 100)}% ${t("catalog.bonusPercent")}`
           : "\u00a0";
         const price = document.createElement("span");
         price.className = "package-price";
@@ -133,19 +159,46 @@
     function renderWizard() {
       playerField.placeholder = t("staticWizard.playerPlaceholder");
       const isPlayerIdValid = /^\d{5,20}$/.test(wizard.playerId);
-      packageStep.hidden = !isPlayerIdValid;
-      paymentStep.hidden = !wizard.selectedPackage;
-      paymentDetails.hidden = !wizard.selectedPackage;
-      document.getElementById("packagesNeedId").hidden = isPlayerIdValid;
+      const canChoosePack = Boolean(wizard.edition && isPlayerIdValid);
+      editionStep.hidden = Boolean(wizard.edition);
+      playerStep.hidden = !wizard.edition;
+      packageStep.hidden = !canChoosePack;
+      paymentStep.hidden = !wizard.selectedPackage || !canChoosePack;
+      document.getElementById("packagesNeedId").hidden = !wizard.edition || isPlayerIdValid;
+      document.getElementById("verifiedPlayer").hidden = !canChoosePack;
+      if (canChoosePack) {
+        document.getElementById("verifiedPlayer").textContent =
+          `${t(`edition.${wizard.edition}Title`)} · ${t("edition.idFormatValid")}`;
+      }
+      const activeProgress = !wizard.edition ? 1 : !isPlayerIdValid ? 2 : !wizard.selectedPackage ? 3 : 4;
+      document.querySelectorAll(".progress-step").forEach((step) => {
+        const n = Number(step.dataset.step);
+        step.classList.toggle("active", n === activeProgress);
+        step.classList.toggle("complete", n < activeProgress);
+        if (n === activeProgress) step.setAttribute("aria-current", "step");
+        else step.removeAttribute("aria-current");
+      });
+      document.querySelectorAll(".edition-option").forEach((button) => {
+        const selected = button.id === (wizard.edition === "mobile" ? "chooseMobile" : "choosePc");
+        button.classList.toggle("selected", Boolean(wizard.edition && selected));
+        button.setAttribute("aria-pressed", String(Boolean(wizard.edition && selected)));
+      });
+      document.querySelectorAll(".edition-card").forEach((button) => {
+        const selected = button.id === (wizard.edition === "mobile" ? "mobileEdition" : "pcEdition");
+        button.classList.toggle("selected", Boolean(wizard.edition && selected));
+        button.setAttribute("aria-pressed", String(Boolean(wizard.edition && selected)));
+      });
       renderPackages();
       renderPaymentOptions();
-      if (!wizard.selectedPackage) return;
+      if (!wizard.selectedPackage || !canChoosePack) return;
       const method = config.paymentMethods.find((item) => item.key === wizard.payment) || config.paymentMethods[0];
       const number = config.paymentNumbers[method.key] || "";
       const total = window.RedPowerMoney.calculateTotalCents(wizard.selectedPackage.priceEGP, method.feeEGP) / 100;
       document.getElementById("paymentNumber").textContent = number;
       document.getElementById("summaryPackage").textContent =
         `${numberFormat(wizard.selectedPackage.uc, state.locale)} UC${wizard.selectedPackage.bonus ? ` + ${numberFormat(wizard.selectedPackage.bonus, state.locale)}` : ""}`;
+      document.getElementById("summaryEdition").textContent = t(`edition.${wizard.edition}Title`);
+      document.getElementById("summaryPlayerId").textContent = wizard.playerId;
       document.getElementById("summaryFee").textContent =
         method.feeEGP ? `${localeNumber(method.feeEGP)} EGP` : t("payment.free");
       document.getElementById("summaryTotal").textContent = `${localeNumber(total)} EGP`;
@@ -155,6 +208,8 @@
     function render() {
       document.documentElement.lang = state.locale;
       document.documentElement.dir = state.locale === "ar" ? "rtl" : "ltr";
+      document.documentElement.dataset.theme = state.theme;
+      document.querySelector('meta[name="theme-color"]').content = state.theme === "dark" ? "#090b10" : "#f8fafc";
       document.title = t("meta.title");
       document.querySelector('meta[name="description"]').content = t("meta.description");
       document.querySelectorAll("[data-i18n]").forEach((node) => {
@@ -163,16 +218,30 @@
       document.querySelectorAll("[data-i18n-html]").forEach((node) => {
         node.innerHTML = t(node.dataset.i18nHtml).replaceAll("\n", "<br>");
       });
-      const toggle = document.getElementById("languageToggle");
-      toggle.textContent = t("nav.language");
-      toggle.setAttribute("aria-label", t("nav.language"));
-      document.querySelector(".main-nav").setAttribute("aria-label", t("nav.contact"));
-      document.getElementById("menuToggle").setAttribute("aria-label", t("nav.topup"));
-      document.getElementById("notifyKorea").href = `${localWhatsapp}?text=${encodeURIComponent(t("version.notify"))}`;
+      document.querySelectorAll("[data-i18n-aria]").forEach((node) => {
+        node.setAttribute("aria-label", t(node.dataset.i18nAria));
+      });
+      document.querySelectorAll(".language-choice").forEach((button) => {
+        const selected = button.dataset.locale === state.locale;
+        button.classList.toggle("active", selected);
+        button.setAttribute("aria-pressed", String(selected));
+      });
+      document.querySelector(".theme-label").textContent = t(`theme.${state.theme}`);
+      document.querySelector(".theme-icon").textContent = state.theme === "dark" ? "☾" : "☀";
+      document.getElementById("themeToggle").setAttribute("aria-label", t(state.theme === "dark" ? "theme.switchToLight" : "theme.switchToDark"));
+      document.querySelector(".main-nav").setAttribute("aria-label", t("nav.primary"));
+      document.getElementById("menuToggle").setAttribute("aria-label", t("nav.menu"));
       document.getElementById("contactWhatsapp").href = `${localWhatsapp}?text=${encodeURIComponent(t("contact.text"))}`;
       document.getElementById("footerWhatsapp").href = localWhatsapp;
       document.getElementById("footerWhatsapp").textContent = `${t("contact.button")} ↗`;
-      document.getElementById("floatingWhatsapp").href = localWhatsapp;
+      document.getElementById("drawerWhatsapp").href = localWhatsapp;
+      document.getElementById("drawerWhatsapp").querySelectorAll("span")[1].textContent = t("support.whatsapp");
+      const facebook = config.socials?.facebook || "";
+      for (const id of ["footerFacebook", "drawerFacebook"]) {
+        const link = document.getElementById(id);
+        link.hidden = !facebook;
+        if (facebook) link.href = facebook;
+      }
       document.getElementById("contactNumber").textContent = config.whatsappDisplayNumber;
       document.getElementById("packagesNeedId").textContent = t("staticWizard.packagesNeedId");
       renderPayments(config.paymentMethods);
@@ -211,9 +280,14 @@
       });
     }
 
-    document.getElementById("languageToggle").addEventListener("click", () => {
-      state.locale = state.locale === "ar" ? "en" : "ar";
+    document.querySelectorAll(".language-choice").forEach((button) => button.addEventListener("click", () => {
+      state.locale = button.dataset.locale;
       localStorage.setItem("rp-locale", state.locale);
+      render();
+    }));
+    document.getElementById("themeToggle").addEventListener("click", () => {
+      state.theme = state.theme === "dark" ? "light" : "dark";
+      localStorage.setItem("rp-theme", state.theme);
       render();
     });
     document.getElementById("menuToggle").addEventListener("click", (event) => {
@@ -223,24 +297,34 @@
     document.querySelectorAll(".main-nav a").forEach((link) => {
       link.addEventListener("click", () => document.body.classList.remove("menu-open"));
     });
-    document.getElementById("globalVersion").addEventListener("click", () => {
-      wizard.selectedPackage = /^\d{5,20}$/.test(wizard.playerId)
-        ? catalog.find((item) => item.uc === wizard.uc) || null
-        : null;
-      openWizard();
+    document.getElementById("mobileEdition").addEventListener("click", () => openWizard("mobile"));
+    document.getElementById("pcEdition").addEventListener("click", () => openWizard("pc"));
+    document.getElementById("chooseMobile").addEventListener("click", () => {
+      selectEdition("mobile");
+      playerField.focus({ preventScroll: true });
     });
+    document.getElementById("choosePc").addEventListener("click", () => {
+      selectEdition("pc");
+      playerField.focus({ preventScroll: true });
+    });
+    document.querySelectorAll('a[href="#topup"]').forEach((link) => link.addEventListener("click", (event) => {
+      event.preventDefault();
+      openWizard();
+    }));
     playerField.addEventListener("input", () => {
       wizard.playerId = playerField.value.replace(/\D/g, "").slice(0, 20);
       playerField.value = wizard.playerId;
       wizard.uc = 0;
       wizard.selectedPackage = null;
       lookupResult.textContent = "";
+      lookupResult.classList.remove("warning");
       persistWizard();
       renderWizard();
     });
     document.getElementById("verifyPlayer").addEventListener("click", () => {
-      lookupResult.textContent = t(/^\d{5,20}$/.test(wizard.playerId) ? "staticWizard.lookupFailed" : "staticWizard.packagesNeedId");
-      lookupResult.classList.toggle("warning", /^\d{5,20}$/.test(wizard.playerId));
+      const valid = /^\d{5,20}$/.test(wizard.playerId);
+      lookupResult.textContent = t(valid ? "edition.verifyDisclaimer" : "staticWizard.packagesNeedId");
+      lookupResult.classList.toggle("warning", valid);
     });
     document.getElementById("copyPayment").addEventListener("click", async () => {
       const number = document.getElementById("paymentNumber").textContent;
@@ -262,7 +346,7 @@
         return;
       }
       if (screenshot.size > 5 * 1024 * 1024) {
-        error.textContent = t("staticWizard.imageAttach");
+        error.textContent = t("messages.screenshotTooLarge");
         return;
       }
       const method = config.paymentMethods.find((item) => item.key === wizard.payment);
@@ -271,22 +355,28 @@
       const reference = `RPQ-${new Date().toISOString().slice(2, 10).replaceAll("-", "")}-${Math.floor(1000 + Math.random() * 9000)}`;
       const tval = (id) => form.elements.namedItem(id).value.trim();
       const lines = [
-        t("staticWizard.orderMessagePrefix"),
-        `${t("staticWizard.refSummary")}: ${reference}`,
-        `${t("staticWizard.playerSummary")}: ${wizard.playerId}`,
+        t("messages.orderMessagePrefix"),
+        `${t("messages.refSummary")}: ${reference}`,
+        `${t("messages.playerSummary")}: ${wizard.playerId}`,
         `${t("staticWizard.package")}: ${item.uc} UC${item.bonus ? ` + ${item.bonus}` : ""}`,
-        `${t("staticWizard.paymentSummary")}: ${t(`payment.${method.key}`)}`,
+        `${t("messages.paymentSummary")}: ${t(`payment.${method.key}`)}`,
         `${t("staticWizard.paymentNumber")}: ${config.paymentNumbers[method.key]}`,
         `${t("staticWizard.sendAmount")}: ${localeNumber(total)} EGP`,
-        `${t("staticWizard.txSummary")}: ${tval("transactionRef")}`,
+        `${t("messages.txSummary")}: ${tval("transactionRef")}`,
         `${t("staticWizard.sender")}: ${tval("senderInfo")}`,
         `${t("staticWizard.name")}: ${tval("customerName") || "—"}`,
         `${t("staticWizard.whatsapp")}: ${tval("whatsapp")}`,
-        t("staticWizard.imageAttach"),
+        t("messages.imageAttach"),
       ];
       window.open(`${localWhatsapp}?text=${encodeURIComponent(lines.join("\n"))}`, "_blank", "noopener,noreferrer");
       error.textContent = t("wizard.successText");
       persistWizard();
+    });
+    document.getElementById("supportToggle").addEventListener("click", () => {
+      document.getElementById("supportDrawer").hidden = false;
+    });
+    document.getElementById("supportClose").addEventListener("click", () => {
+      document.getElementById("supportDrawer").hidden = true;
     });
     document.getElementById("year").textContent = new Date().getFullYear();
     render();
