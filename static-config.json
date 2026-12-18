@@ -1,4 +1,8 @@
 {
+  "regions": {
+    "global": { "enabled": true },
+    "kr": { "enabled": false }
+  },
   "whatsappNumber": "201002349665",
   "whatsappDisplayNumber": "01002349665",
   "paymentNumbers": {
